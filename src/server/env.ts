@@ -25,7 +25,6 @@ export function assertLeadConfig() {
     'NEXT_PUBLIC_SITE_URL',
     'TELEGRAM_BOT_TOKEN',
     'TELEGRAM_CHAT_ID',
-    'CRON_SECRET',
   ])
     required(key);
   if (required('LEAD_HMAC_SECRET').length < 32) throw new Error('Invalid HMAC configuration');

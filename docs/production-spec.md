@@ -2,13 +2,15 @@
 
 Status: proposed implementation requirements, not a report of implemented features. Research date: 18 December 2026.
 
+Current scope update: the user has deferred all cron/scheduled work. The shipped configuration contains no schedules or job routes. Telegram is attempted immediately after a saved enquiry; failed alerts and retention cleanup require manual follow-up. Scheduler-related proposals below are deferred, not active features.
+
 ## Architecture and hosting
 
 Recommended foundation: Next.js App Router with TypeScript, a pinned supported stable release and compatible React; Tailwind or scoped CSS using shared tokens; Zod for runtime schemas; PostgreSQL for leads and notification jobs; Upstash Redis for distributed rate limiting; Cloudflare Turnstile for spam protection; server-only Telegram Bot API adapter; Vercel Web Analytics and Speed Insights. Use a lightweight Postgres schema/migration tool such as Drizzle.
 
 Pre-render marketing/content pages wherever possible. Limit client JavaScript to navigation, gallery, form and measurement interactions. Run lead APIs on the Node.js runtime close to the selected data region. Use a serverless-compatible database driver or pooled connection; [Neon's driver](https://neon.com/docs/serverless/serverless-driver) is one suitable managed-Postgres option. Choose provider/region after checking the team's accounts and retention requirements.
 
-Budget for Vercel Pro as the working deployment tier. Custom analytics events currently need [Pro or Enterprise](https://vercel.com/docs/analytics/custom-events); verify actual pricing and usage allowances when provisioning. Account separately for database/backups, Redis, storage/inspection, monitoring, domain and any later email/CMS service; configure usage budgets before launch.
+The shipped configuration has no scheduled jobs or cron requirements. Custom analytics events currently need [Pro or Enterprise](https://vercel.com/docs/analytics/custom-events); keep that optional integration disabled on Hobby. Account separately for database/backups, Redis, storage/inspection, monitoring, domain and any later email/CMS service; configure usage budgets before launch.
 
 ## Proposed repository shape
 
@@ -91,7 +93,7 @@ Suggested persistence:
 
 Write the lead and notification job in the same transaction. Claim due jobs atomically with expiring leases; do not hold a database transaction open during a network request. On success store Telegram's message ID. On failure schedule bounded exponential backoff, honoring Telegram's retry timing; mark terminal failures for operator review and alert through an independent monitoring channel.
 
-[After-response work](https://vercel.com/docs/functions/functions-api-reference/vercel-functions-package) can improve the normal path but is not a durable queue. For launch, a protected Vercel Cron worker can scan persisted due jobs every minute on the selected paid tier; document its known missed/duplicate-run behavior and build recovery into job state. Keep the scheduler adapter replaceable: the newer [Vercel Schedules](https://vercel.com/docs/schedules) is currently Beta. Reassess it before implementation rather than making correctness depend on a Beta-specific API. [Cron documentation](https://vercel.com/docs/schedules/cron-jobs/manage-cron-jobs) covers authorization and best-effort delivery.
+[After-response work](https://vercel.com/docs/functions/functions-api-reference/vercel-functions-package) provides the immediate notification attempt but is not a durable queue. No recovery worker is deployed. Failed or interrupted alerts remain recorded and require manual review; retry timestamps in the existing schema do not trigger execution.
 
 Telegram delivery is at least once. An upstream timeout after Telegram accepted a message can create a duplicate on retry; the stable lead ID lets sales recognize it. Do not promise exactly-once delivery.
 

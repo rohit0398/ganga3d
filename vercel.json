@@ -1,5 +1,4 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "crons": [{ "path": "/api/jobs/notifications", "schedule": "* * * * *" }, { "path": "/api/jobs/cleanup", "schedule": "0 2 * * *" }],
   "functions": { "src/app/api/**/route.ts": { "maxDuration": 30 } }
 }

@@ -2,7 +2,7 @@ import { afterEach, describe, it, expect, vi } from 'vitest';
 import { assertOrigin, readJson, HttpError } from '@/server/http';
 import {
   verifyChallenge,
-  workerAuthorized,
+  opsAuthorized,
   newUploadSession,
   uploadSession,
   rateLimit,
@@ -40,13 +40,13 @@ describe('request boundaries', () => {
     vi.stubEnv('VERCEL', '1');
     expect(localMode()).toBe(false);
   });
-  it('requires an exact worker secret', () => {
-    vi.stubEnv('CRON_SECRET', 'a'.repeat(32));
+  it('requires an exact operations secret', () => {
+    vi.stubEnv('OPS_SECRET', 'a'.repeat(32));
     expect(
-      workerAuthorized(new Request('https://x', { headers: { authorization: 'Bearer invalid' } })),
+      opsAuthorized(new Request('https://x', { headers: { authorization: 'Bearer invalid' } })),
     ).toBe(false);
     expect(
-      workerAuthorized(
+      opsAuthorized(
         new Request('https://x', { headers: { authorization: `Bearer ${'a'.repeat(32)}` } }),
       ),
     ).toBe(true);

@@ -21,7 +21,8 @@ for (const image of images) {
   assert.equal(response.status, 200, `Image ${image}`);
 }
 assert.equal((await fetch(origin + '/does-not-exist')).status, 404);
-assert.equal((await fetch(origin + '/api/jobs/notifications')).status, 401);
+assert.equal((await fetch(origin + '/api/jobs/notifications')).status, 404);
+assert.equal((await fetch(origin + '/api/jobs/cleanup')).status, 404);
 assert.equal((await fetch(origin + '/api/ops')).status, 401);
 assert.equal((await fetch(origin + '/api/leads')).status, 405);
 const send = (body) =>
@@ -52,5 +53,5 @@ assert.equal(
   409,
 );
 console.log(
-  `Verified ${paths.length} content routes, ${images.size} image responses, 404/worker protection, validation, size limits and idempotent local receipt.`,
+  `Verified ${paths.length} content routes, ${images.size} image responses, removed job routes, operations protection, validation, size limits and idempotent local receipt.`,
 );

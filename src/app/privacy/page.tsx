@@ -47,9 +47,9 @@ export default function Privacy() {
           <h2>Keeping and removing information</h2>
           <p>
             We keep enquiry information while responding and while it is needed for an active
-            business relationship. Routine inactive enquiry records are scheduled for removal after
+            business relationship. Routine inactive enquiry records are reviewed for removal after
             180 days, unless ongoing work or record-keeping requirements apply. Unattached files are
-            scheduled for removal after 24 hours. Project-file retention is reviewed when work
+            reviewed for removal when no longer needed. Project-file retention is reviewed when work
             closes. Copies in backups or authorised communications may follow a different deletion
             cycle.
           </p>

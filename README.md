@@ -24,7 +24,9 @@ The production build can render the public website without integration secrets. 
 
 ## Lead system
 
-The API validates on the server, checks allowed origins, caps streamed request size, verifies Turnstile and applies distributed sliding-window IP/contact limits. A single PostgreSQL statement creates the enquiry, attaches owned verified files and creates its notification job atomically. Idempotency keys prevent duplicate leads on retries. Telegram delivery uses expiring database leases, bounded retries and persisted failure state.
+The API validates on the server, checks allowed origins, caps streamed request size, verifies Turnstile and applies distributed sliding-window IP/contact limits. A single PostgreSQL statement creates the enquiry, attaches owned verified files and creates its notification record atomically. Idempotency keys prevent duplicate leads on retries. Telegram delivery uses an expiring database claim and persisted success/failure state.
+
+There are no cron jobs or scheduled workers. A Telegram notification is attempted immediately after each saved enquiry. Failed or interrupted attempts remain recorded for manual review; nothing automatically retries them. Retention cleanup is manual for now.
 
 Optional CAD uploads use constrained direct-to-S3 uploads into quarantine, a mandatory external inspection service, then a fresh private key containing exactly the bytes that passed inspection. Uploads stay hidden unless enabled. The text-only quote form is complete without them.
 

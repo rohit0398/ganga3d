@@ -2,6 +2,8 @@
 
 Verified locally on 18 December 2026. This records the checks actually performed, separately from the broader planning targets.
 
+Scope update: cron configuration, job routes and schedule/heartbeat monitoring were removed at the user's request. There are no scheduled retry or cleanup operations. Immediate Telegram attempts and stored failure records remain. Earlier worker-related checks below describe the delivery-record library, not an active background service.
+
 ## Passed
 
 - TypeScript check and production Next.js build. The build generated the marketing/content pages and the Node.js API handlers successfully.

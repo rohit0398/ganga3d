@@ -78,8 +78,8 @@ export async function verifyChallenge(token: string, action = 'lead') {
       'The security check expired or could not be verified. Please try again.',
     );
 }
-export function workerAuthorized(request: Request) {
-  const expected = process.env.CRON_SECRET;
+export function opsAuthorized(request: Request) {
+  const expected = process.env.OPS_SECRET;
   if (!expected) return false;
   const supplied = Buffer.from(request.headers.get('authorization') || '');
   const target = Buffer.from(`Bearer ${expected}`);

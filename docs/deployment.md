@@ -6,16 +6,16 @@ All page templates and the production integration code are implemented. The loca
 
 ## Vercel configuration
 
-Use Node.js 24, Next.js auto-detection, `npm ci` and `npm run build`. The working hosting tier is Pro because the configured minute-level recovery job and custom analytics events need an appropriate paid plan. Check current entitlements when provisioning. `vercel.json` defines minute-level notification recovery and daily retention cleanup. Set the project function region close to the managed database after choosing its region.
+Use Node.js 24, Next.js auto-detection, `npm ci` and `npm run build`. `vercel.json` has no cron or schedule configuration. The Telegram notification attempt runs immediately after an enquiry is saved. There is no scheduled retry, heartbeat or retention worker. Set the project function region close to the managed database after choosing its region.
 
 1. Set a canonical HTTPS `NEXT_PUBLIC_SITE_URL`. Configure the domain, HTTPS and www/apex redirect to that origin. API requests intentionally accept only that origin. Preview uses its own configured origin.
 2. Set `LEADS_MODE=production`; never deploy the local example mode.
 3. Provision a managed PostgreSQL database. Set `DATABASE_URL`, then run `npm run db:migrate` once from a trusted environment. Migration checksums prevent modifying an already applied migration. Use additional versioned files for schema changes.
 4. Configure a dedicated Upstash Redis database using `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`. Limits use hashed identifiers and environment-prefixed keys. Redis failure rejects the request rather than allowing unbounded traffic.
-5. Generate separate random values of at least 32 characters for `LEAD_HMAC_SECRET` and `CRON_SECRET`. Store them as server-only secrets. Vercel sends the cron secret as a bearer header; worker and operations endpoints check it in constant time.
+5. Generate a random `LEAD_HMAC_SECRET` of at least 32 characters. Optionally set a separate `OPS_SECRET` of at least 32 random characters for manual operations status/private attachment downloads. Store these as server-only secrets. `OPS_SECRET` is not needed for receiving enquiries or sending the immediate Telegram notification. The former `CRON_SECRET` and cadence setting are unused and can be removed from deployment settings.
 6. Create a Turnstile widget restricted to the intended hostnames. Set `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`. The expected action is `lead`; server verification checks hostname and action. Use separate preview keys and hostnames.
 7. Set `TELEGRAM_BOT_TOKEN`, the fixed `TELEGRAM_CHAT_ID`, and `TELEGRAM_ENABLED=true`. The bot needs permission to send to that destination. Confirm the destination with the business before testing. Do not use the production sales group for preview automation.
-8. Enable Web Analytics/Speed Insights in Vercel and set `NEXT_PUBLIC_ANALYTICS_ENABLED=true` only for Production after reviewing privacy settings. URL query/hash and unknown paths are stripped before measurement. Custom events contain public taxonomy values, not enquiry text or contact information. Database totals remain the reliable accepted-lead count.
+8. Keep `NEXT_PUBLIC_ANALYTICS_ENABLED=false` on Hobby with the current combined pageview/custom-event integration. Enable Web Analytics/Speed Insights and this flag only for Production after confirming custom-event plan entitlements and privacy settings. URL query/hash and unknown paths are stripped before measurement. Custom events contain public taxonomy values, not enquiry text or contact information. Database totals remain the reliable accepted-lead count.
 9. Run `npm run check:env` against the intended deployment environment without printing secret values. Deploy a protected preview with isolated services, then complete the live smoke checks below before production release.
 
 The rendering build does not demand secrets, allowing design previews without backend access. The API requires configuration and responds with a clear retry/contact alternative when it cannot receive an enquiry. An environment check passing is configuration validation, not proof that credentials work.
@@ -71,31 +71,24 @@ UPDATE leads SET status='closed', closed_at=now() WHERE id='<lead UUID>';
 
 Close time is required for closed records, so retention does not begin before the work actually closes. Designate who reviews new leads daily and who owns follow-up. A custom CRM/admin interface is outside this release.
 
-An authorized operator can retrieve an accepted attachment from `/api/ops/attachments/<UUID>` with `Authorization: Bearer <CRON_SECRET>` using a trusted HTTP client. This is an operations credential; do not put it in a browser URL or share it with a customer. Responses are private/no-store attachment downloads. Prefer a distinct scoped staff authorization layer if this becomes a frequent multi-user workflow.
+An authorized operator can retrieve an accepted attachment from `/api/ops/attachments/<UUID>` with `Authorization: Bearer <OPS_SECRET>` using a trusted HTTP client. This is an operations credential; do not put it in a browser URL or share it with a customer. Responses are private/no-store attachment downloads. Prefer a distinct scoped staff authorization layer if this becomes a frequent multi-user workflow.
 
 ## Recovery and monitoring
 
-Immediate notification runs after the lead commit. The scheduled worker scans the same persisted pending jobs, claims them with a 60-second lease, and handles missed or duplicate schedule invocations. Attempts back off from 30 seconds, respect Telegram flood-control timing, and become terminal after six attempts. Network ambiguity may create duplicate Telegram messages; the stable enquiry ID identifies the same lead.
+The application makes one immediate notification attempt after the lead commit. The notification record is claimed with a 60-second lease to prevent duplicate processing. If that attempt fails or is interrupted, the enquiry and notification state remain in the database. There is no automatic retry, periodic scan or cleanup invocation. A new enquiry only attempts its own notification, not earlier failures.
 
-Configure an independent monitor for the protected `/api/ops` endpoint, sending the bearer header securely. It returns `503` if the notification heartbeat is over three minutes old, a due notification is delayed over five minutes, or terminal failures exist. Alert a human through a channel independent of the Telegram bot. Configure Vercel error-log alerts for `notification_terminal_failure`, `api_dependency_failure`, and deferred notification errors. No external monitoring account has been created here.
+Use the restricted database console to review notification records whose state is not `sent`. The optional `/api/ops` endpoint exposes grouped notification counts when called with `Authorization: Bearer <OPS_SECRET>`; it does not trigger delivery, run background work or expect a heartbeat. No monitoring or scheduler account is provisioned.
 
-To retry a terminal job after fixing the cause:
+The `/api/jobs/notifications` and `/api/jobs/cleanup` routes have been removed. Failed alerts require manual sales follow-up using the saved enquiry. Before manually resending a Telegram summary, check whether it already arrived: a network timeout can happen after Telegram accepts a message.
 
-```sql
-UPDATE notification_jobs
-SET state='pending', attempts=0, next_attempt_at=now(),
-    locked_until=NULL, lease_token=NULL, last_error=NULL
-WHERE lead_id='<lead UUID>' AND state='failed';
-```
-
-Use only after checking whether the notification already arrived; timeout ambiguity can duplicate alerts. Never change a `sent` job to pending without investigating. Leases expire after a crashed worker so the next run can recover it.
+The notification table and its existing schema are retained for delivery records and compatibility with databases already migrated. Resetting a notification row alone will not resend it; there is no worker to pick it up. No destructive schema migration is required for this change.
 
 ## Retention, backups and release checks
 
-The daily job claims expired attachments before deleting them, preventing races with a new enquiry. It removes unattached uploads after 24 hours and attached files 30 days after closure. It deletes untouched `new` enquiries after 180 days and closed enquiries 180 days after closure; `contacted` and `quoted` entries require periodic business review. Batch cleanup handles 50 files per run; alert if backlog exceeds one day's capacity and increase cadence/batching before scaling. Review these policies with the business before publication and align the privacy notice, exports, Telegram copies and backup retention.
+There is no automated retention job. Review inactive enquiries and unused uploaded objects manually through the restricted database/storage consoles. Coordinate file deletion with its database record and avoid deleting an active enquiry's attachment. Review the intended retention periods with the business and align the privacy notice, exports, Telegram copies and backup retention. Uploads remain disabled by default; any provider lifecycle rules must be configured deliberately when enabling storage.
 
 Enable provider backups and perform a restore exercise. Test application rollback against forward-compatible schema changes; do not make database rollback part of a routine site rollback. Preserve the business records needed to recover notifications.
 
-Before public release: verify actual submission → database → intended Telegram chat; deliberately simulate a Telegram failure and recover it; verify rejection of expired Turnstile tokens, genuine limit boundaries and foreign origins; confirm preview isolation; inspect analytics payloads; check the custom domain/canonical/robots output; and complete file inspection/private download tests if uploads are enabled. Finish a keyboard/zoom review and production mobile performance measurement. Lab scores and field Core Web Vitals have not been claimed by this implementation.
+Before public release: verify actual submission → database → intended Telegram chat; deliberately simulate a Telegram failure and confirm the saved enquiry remains available for manual follow-up; verify rejection of expired Turnstile tokens, genuine limit boundaries and foreign origins; confirm preview isolation; inspect analytics payloads; check the custom domain/canonical/robots output; and complete file inspection/private download tests if uploads are enabled. Finish a keyboard/zoom review and production mobile performance measurement. Lab scores and field Core Web Vitals have not been claimed by this implementation.
 
 Business review remains necessary for current supplier models/brochures, service delivery route, image rights, authentic customer projects and the published privacy/terms text. This implementation makes no claim of legal certification or medical-production capability.
