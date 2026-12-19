@@ -1,0 +1,6 @@
+node_modules
+.next
+.cache
+package-lock.json
+public
+docs/asset-sources.json
